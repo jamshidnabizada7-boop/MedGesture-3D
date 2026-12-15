@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MedGesture 3D — Touchless Anatomical Visualization Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/src/styles/main.css" />
+</head>
+<body>
+  <div id="app" class="studio">
+    <!-- Full-Bleed Primary Visualization Stage (100% Viewport) -->
+    <main class="viewport-stage" id="viewport-stage" aria-label="Interactive medical visualization canvas">
+      <!-- Three.js 3D Anatomical Canvas -->
+      <div id="viewport-3d" class="viewport-layer"></div>
+
+      <!-- 2D Medical Imaging Canvas -->
+      <div id="viewport-2d" class="viewport-layer is-hidden">
+        <canvas id="image-viewer-canvas"></canvas>
+      </div>
+
+      <!-- Touchless Virtual Cursor Overlay (driven by Index Finger POINTING + PINCH click/scrub) -->
+      <div id="virtual-cursor" class="virtual-cursor is-hidden" aria-hidden="true">
+        <span id="vc-ripple" class="vc-ripple"></span>
+        <span class="vc-ring"></span>
+        <span class="vc-dot"></span>
+        <span id="vc-label" class="vc-label is-hidden"></span>
+      </div>
+
+      <!-- Loading & Error Overlays -->
+      <div id="viewport-loading" class="viewport-overlay is-hidden" role="status" aria-live="polite">
+        <div class="spinner" aria-hidden="true"></div>
+        <p id="loading-message">Loading specimen...</p>
+      </div>
+
+      <div id="viewport-error" class="viewport-overlay is-hidden" role="alert">
+        <div class="error-card">
+          <h3 id="error-title">Asset unavailable</h3>
+          <p id="error-detail"></p>
+          <button id="btn-error-retry" class="btn btn-primary" type="button">Retry</button>
+        </div>
+      </div>
+
+      <!-- Floating Top Navigation Bar (Minimal, Frosted, Unobtrusive) -->
+      <header class="studio-header" role="banner">
+        <div class="header-left">
+          <button
+            id="btn-library-toggle"
+            class="surface-pill library-trigger"
+            type="button"
+            aria-expanded="false"
+            aria-controls="library-drawer"
+            title="Toggle anatomical model and scan library (L)"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="7" height="7" rx="1.5" />
+              <rect x="14" y="4" width="7" height="7" rx="1.5" />
+              <rect x="3" y="13" width="7" height="7" rx="1.5" />
+              <rect x="14" y="13" width="7" height="7" rx="1.5" />
+            </svg>
+            <span>Library</span>
+          </button>
+
+          <div class="brand-wordmark">
+            <span class="brand-name">MedGesture 3D</span>
+          </div>
+        </div>
+
+        <!-- Center Mode Segmented Switcher -->
+        <div class="header-center">
+          <div class="segmented-pill" role="tablist" aria-label="Workspace mode">
+            <button
+              id="btn-mode-3d"
+              class="seg-item is-active"
+              role="tab"
+              aria-selected="true"
+              data-mode="3d"
+              type="button"
+            >
+              3D Anatomy
+            </button>
+            <button
+              id="btn-mode-2d"
+              class="seg-item"
+              role="tab"
+              aria-selected="false"
+              data-mode="2d"
+              type="button"
+            >
+              2D Imaging
+            </button>
+          </div>
+        </div>
+
+        <!-- Right Quiet Utility Strip -->
+        <div class="header-right">
+          <!-- Unobtrusive Recognized-Gesture Indicator (shown when camera is running) -->
+          <div id="live-gesture-pill" class="surface-pill live-gesture-pill is-hidden" role="status" aria-live="polite">
+            <span id="live-gesture-dot" class="live-dot dot-idle" aria-hidden="true"></span>
+            <span id="live-gesture-text">Standby</span>
+          </div>
+
+          <button
+            id="btn-camera-toggle"
+            class="surface-pill camera-status-btn"
+            type="button"
+            title="Enable or disable webcam hand tracking"
+          >
+            <span id="status-dot" class="live-dot dot-idle" aria-hidden="true"></span>
+            <span id="status-text">Touchless off</span>
+          </button>
+
+          <div class="icon-group surface-pill">
+            <button
+              id="btn-theme-toggle"
+              class="icon-action"
+              type="button"
+              title="Switch between light and dark medical theme (T)"
+              aria-label="Toggle light or dark theme"
+            >
+              <svg id="icon-theme-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z" />
+              </svg>
+              <svg id="icon-theme-sun" class="is-hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+              </svg>
+            </button>
+
+            <button
+              id="btn-onboarding"
+              class="icon-action"
+              type="button"
+              title="Interactive gesture tutorial (?)"
+              aria-label="Open interactive gesture tutorial"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9.5" />
+                <path d="M9.5 9.2a2.6 2.6 0 0 1 5 .8c0 1.8-2.5 2.1-2.5 3.6" />
+                <circle cx="12" cy="17.2" r="0.6" fill="currentColor" />
+              </svg>
+            </button>
+
+            <button
+              id="btn-eval"
+              class="icon-action"
+              type="button"
+              title="HCI usability evaluation sheet (E)"
+              aria-label="Open HCI usability evaluation sheet"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
+                <rect x="9" y="3" width="6" height="4" rx="1" />
+                <path d="M9 12h6M9 16h4" />
+              </svg>
+            </button>
+
+            <button
+              id="btn-dev-toggle"
+              class="icon-action"
+              type="button"
+              aria-expanded="false"
+              aria-controls="dev-drawer"
+              title="Developer &amp; graphics inspector (D)"
+              aria-label="Toggle developer inspector"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="16 18 22 12 16 6" />
+                <polyline points="8 6 2 12 8 18" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Clean Specimen Title Overlay (Borderless, Editorial Typography) -->
+      <div class="specimen-header" aria-live="polite">
+        <h1 id="active-item-name" class="specimen-title">Human Brain</h1>
+        <p id="active-item-sub" class="specimen-subtitle">Neuroanatomy · Segmented Lobes, Ventricles &amp; Brainstem</p>
+        <div id="structure-hover-pill" class="structure-pill is-hidden">
+          <span class="structure-dot" aria-hidden="true"></span>
+          <span id="structure-hover-name"></span>
+        </div>
+      </div>
+
+      <!-- Floating Anatomy Structure Info Card (shown when a 3D structure is selected outside Quiz) -->
+      <aside id="anatomy-info-card" class="anatomy-info-card is-hidden" aria-label="Selected anatomical structure details">
+        <div class="info-card-head">
+          <span id="info-layer-badge" class="info-layer-badge">Anatomical layer</span>
+          <button id="btn-info-close" class="icon-action icon-action-sm" type="button" aria-label="Close structure details">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <h2 id="info-structure-name" class="info-structure-name">Structure Name</h2>
+        <div class="info-field">
+          <span class="info-label">Function</span>
+          <p id="info-structure-fn" class="info-text"></p>
+        </div>
+        <div class="info-field">
+          <span class="info-label">Anatomy</span>
+          <p id="info-structure-desc" class="info-text"></p>
+        </div>
+        <div class="info-card-actions">
+          <button id="btn-info-isolate" class="btn btn-secondary btn-sm" type="button">Isolate</button>
+          <button id="btn-info-show-all" class="text-link-btn is-hidden" type="button">Show all layers</button>
+        </div>
+      </aside>
+
+      <!-- Minimal Top-Center Anatomy Quiz Bar (Gesture-first & Mouse accessible) -->
+      <section id="quiz-panel" class="quiz-panel is-hidden" aria-label="Anatomy identification quiz">
+        <div class="quiz-head">
+          <div class="quiz-head-left">
+            <span class="quiz-kicker">Anatomy Quiz</span>
+            <span id="quiz-progress-badge" class="quiz-meta-chip">1 / 5</span>
+            <span id="quiz-score-badge" class="quiz-meta-chip quiz-score-chip">Score 0/5</span>
+          </div>
+          <button id="btn-quiz-close" class="icon-action icon-action-sm" type="button" aria-label="Exit quiz">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Active Question State -->
+        <div id="quiz-active-body" class="quiz-body">
+          <p id="quiz-prompt" class="quiz-prompt">Locate and select the target anatomical structure.</p>
+          <p id="quiz-hint-text" class="quiz-hint is-hidden"></p>
+
+          <div id="quiz-feedback-banner" class="quiz-feedback is-hidden" role="status" aria-live="polite"></div>
+
+          <div class="quiz-action-row">
+            <div class="quiz-selection-state">
+              <span class="quiz-sel-label">Selection</span>
+              <strong id="quiz-pending-name">Point &amp; pinch a structure</strong>
+            </div>
+            <div class="quiz-btns">
+              <button id="btn-quiz-hint" class="btn btn-secondary btn-sm" type="button">Hint</button>
+              <button id="btn-quiz-confirm" class="btn btn-primary btn-sm" type="button" disabled title="Confirm staged structure (Enter or Thumbs Up)">
+                Confirm
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Completed Results State -->
+        <div id="quiz-results-body" class="quiz-body is-hidden">
+          <div class="quiz-results-summary">
+            <div>
+              <strong id="quiz-final-score" class="quiz-final-score">0 / 5</strong>
+              <span id="quiz-final-pct" class="quiz-final-pct">0% accuracy</span>
+            </div>
+            <div class="quiz-btns">
+              <button id="btn-quiz-restart" class="btn btn-primary btn-sm" type="button" title="Restart quiz (Thumbs Up or Enter)">
+                Restart quiz
+              </button>
+              <button id="btn-quiz-done" class="btn btn-secondary btn-sm" type="button">Done</button>
+            </div>
+          </div>
+          <ul id="quiz-results-list" class="quiz-results-list"></ul>
+        </div>
+      </section>
+
+      <!-- Collapsible Floating Anatomical Library Drawer (Left) -->
+      <aside
+        id="library-drawer"
+        class="floating-drawer drawer-left is-closed"
+        aria-label="Anatomical model and imaging library"
+      >
+        <div class="drawer-head">
+          <div>
+            <h2 id="catalog-heading" class="drawer-title">Anatomical Library</h2>
+            <p class="drawer-caption"><span id="catalog-count">6</span> educational specimens</p>
+          </div>
+          <button id="btn-library-close" class="icon-action" type="button" aria-label="Close library">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div id="system-filters" class="filter-strip" role="group" aria-label="Filter by anatomical system">
+          <!-- Populated dynamically by controls.js -->
+        </div>
+
+        <ul id="asset-list" class="library-list" role="listbox" aria-label="Select anatomical model or medical image">
+          <!-- Populated dynamically by controls.js -->
+        </ul>
+
+        <footer class="drawer-footer">
+          Educational visualization prototype. Not for clinical diagnosis.
+        </footer>
+      </aside>
+
+      <!-- Optional Developer & Computer Graphics Inspector Drawer (Right, Closed by Default) -->
+      <aside
+        id="dev-drawer"
+        class="floating-drawer drawer-right is-closed"
+        aria-label="Developer and graphics inspector"
+      >
+        <div class="drawer-head">
+          <div>
+            <h2 class="drawer-title">Inspector</h2>
+            <p class="drawer-caption">Graphics pipeline &amp; CV diagnostics</p>
+          </div>
+          <button id="btn-dev-close" class="icon-action" type="button" aria-label="Close inspector">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="drawer-scroll">
+          <section class="inspector-section">
+            <div class="inspector-head">
+              <h3>3D Scene &amp; Render</h3>
+              <button id="btn-toggle-axes" class="chip-toggle" type="button" aria-pressed="false">
+                Axes &amp; Grid
+              </button>
+            </div>
+            <div class="metric-grid">
+              <div class="metric-cell"><span>Frame rate</span><strong id="dev-fps">60 fps</strong></div>
+              <div class="metric-cell"><span>Triangles</span><strong id="dev-tris">—</strong></div>
+              <div class="metric-cell"><span>Rotation</span><strong id="dev-rot">0° / 0°</strong></div>
+              <div class="metric-cell"><span>Scale</span><strong id="dev-zoom">100%</strong></div>
+            </div>
+            <div class="matrix-block">
+              <span class="matrix-label">Model Matrix M = T · R · S</span>
+              <div id="dev-matrix" class="matrix-grid" aria-label="4 by 4 transformation matrix">
+                1.00 0.00 0.00 0.00
+              </div>
+            </div>
+          </section>
+
+          <section class="inspector-section">
+            <div class="inspector-head">
+              <h3>Hand Tracking &amp; Calibration</h3>
+              <button id="btn-calibrate" class="chip-toggle" type="button">Calibrate</button>
+            </div>
+            <div class="metric-grid">
+              <div class="metric-cell"><span>Tracking</span><strong id="dev-tracking">Camera off</strong></div>
+              <div class="metric-cell"><span>Control</span><strong id="dev-control">Mouse ready</strong></div>
+              <div class="metric-cell"><span>Recognized</span><strong id="dev-gesture">None</strong></div>
+              <div class="metric-cell"><span>Palm scale</span><strong id="dev-palm">—</strong></div>
+            </div>
+            <div class="dev-slider-wrap">
+              <label for="slider-sensitivity">
+                <span>Gesture sensitivity</span>
+                <strong id="val-sensitivity">1.0x</strong>
+              </label>
+              <input id="slider-sensitivity" type="range" min="0.4" max="2.0" value="1.0" step="0.1" />
+            </div>
+          </section>
+
+          <section class="inspector-section">
+            <div class="inspector-head">
+              <h3>Keyboard Shortcuts</h3>
+            </div>
+            <dl class="shortcut-list">
+              <div><dt>L</dt><dd>Library drawer</dd></div>
+              <div><dt>X / Q</dt><dd>Dissect tools / Quiz mode</dd></div>
+              <div><dt>Enter</dt><dd>Confirm quiz selection</dd></div>
+              <div><dt>T / M</dt><dd>Light-Dark theme / 3D-2D</dd></div>
+              <div><dt>1–6</dt><dd>Anatomical views</dd></div>
+              <div><dt>R / Space</dt><dd>Reset view / Pause toggle</dd></div>
+              <div><dt>C / D / E</dt><dd>Calibrate / Inspector / Eval</dd></div>
+            </dl>
+          </section>
+        </div>
+      </aside>
+
+      <!-- Quiet Floating Lock / Gesture Hold Pill -->
+      <div id="lock-banner" class="quiet-status-pill is-hidden" role="status" aria-live="polite">
+        <span id="lock-banner-dot" class="live-dot dot-paused" aria-hidden="true"></span>
+        <span id="lock-banner-prompt" class="quiet-status-text">Touchless paused · Hold open palm to resume</span>
+        <button id="btn-lock-unlock" type="button" class="quiet-status-action">Resume</button>
+        <div class="quiet-progress-track" aria-hidden="true">
+          <div id="lock-bar-fill" class="quiet-progress-fill"></div>
+        </div>
+      </div>
+
+      <!-- Unobtrusive Action Confirmation Toast -->
+      <div id="action-toast" class="action-toast" role="status" aria-live="polite"></div>
+
+      <!-- Floating Left-Docked Anatomy Dissection Panel (keeps center 3D model 100% unobstructed) -->
+      <div id="popover-dissect" class="toolbar-popover popover-dissect is-hidden" role="dialog" aria-label="Anatomy dissection controls">
+        <div class="popover-head-row">
+          <span class="popover-title">Anatomy Dissection</span>
+          <div class="popover-head-actions">
+            <button id="btn-dissect-reset" class="text-link-btn" type="button">Reset all</button>
+            <button id="btn-dissect-close" class="icon-action icon-action-sm" type="button" aria-label="Close dissection panel">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M18 6L6 18M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Exploded View -->
+        <div class="dissect-section">
+          <div class="dissect-row-head">
+            <label for="slider-explode">Exploded view</label>
+            <span id="val-explode" class="mono-val">0%</span>
+          </div>
+          <input id="slider-explode" type="range" min="0" max="100" value="0" step="1" />
+          <p id="explode-note" class="dissect-note is-hidden">Single-mesh specimen (use cross-section to inspect interior).</p>
+        </div>
+
+        <!-- Cross-Sectional Slicing -->
+        <div class="dissect-section">
+          <div class="dissect-row-head">
+            <span>Cross-section slice</span>
+            <button id="btn-clip-toggle" class="chip-toggle" type="button" aria-pressed="false">Off</button>
+          </div>
+          <div class="axis-group" role="group" aria-label="Cross-section plane axis">
+            <button class="axis-chip is-active" data-axis="axial" type="button">Axial</button>
+            <button class="axis-chip" data-axis="sagittal" type="button">Sagittal</button>
+            <button class="axis-chip" data-axis="coronal" type="button">Coronal</button>
+          </div>
+          <div class="dissect-row-head dissect-sub-row">
+            <label for="slider-clip-pos">Slice depth</label>
+            <span id="val-clip-pos" class="mono-val">0.00</span>
+          </div>
+          <input id="slider-clip-pos" type="range" min="-1.25" max="1.25" value="0" step="0.05" />
+        </div>
+
+        <!-- Anatomical Layer Visibility -->
+        <div id="layers-section" class="dissect-section">
+          <div class="dissect-row-head">
+            <span>Anatomical layers</span>
+            <button id="btn-layers-all" class="text-link-btn" type="button">Show all</button>
+          </div>
+          <div id="layer-list" class="layer-list">
+            <!-- Populated dynamically for multi-layer models -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Compact Bottom-Center Studio Toolbar -->
+      <div class="studio-toolbar-wrap">
+        <!-- Popover: Anatomical Views (3D Mode) -->
+        <div id="popover-views" class="toolbar-popover is-hidden" role="dialog" aria-label="Anatomical view presets">
+          <div class="popover-title">Anatomical Views</div>
+          <div class="views-grid">
+            <button class="view-chip is-active" data-view="front" type="button">Front</button>
+            <button class="view-chip" data-view="rear" type="button">Rear</button>
+            <button class="view-chip" data-view="left" type="button">Left</button>
+            <button class="view-chip" data-view="right" type="button">Right</button>
+            <button class="view-chip" data-view="top" type="button">Top</button>
+            <button class="view-chip" data-view="bottom" type="button">Bottom</button>
+          </div>
+        </div>
+
+        <!-- Popover: 2D Window / Level Adjustments (2D Imaging Mode) -->
+        <div id="popover-2d" class="toolbar-popover popover-wide is-hidden" role="dialog" aria-label="2D image adjustments">
+          <div class="popover-title">Image Adjustments</div>
+          <div class="adj-row">
+            <label for="slider-brightness">Brightness</label>
+            <input id="slider-brightness" type="range" min="30" max="220" value="100" step="1" />
+            <span id="val-brightness">100%</span>
+          </div>
+          <div class="adj-row">
+            <label for="slider-contrast">Contrast</label>
+            <input id="slider-contrast" type="range" min="30" max="250" value="100" step="1" />
+            <span id="val-contrast">100%</span>
+          </div>
+          <div class="adj-row">
+            <label for="slider-2d-zoom">Zoom</label>
+            <input id="slider-2d-zoom" type="range" min="50" max="450" value="100" step="5" />
+            <span id="val-2d-zoom">100%</span>
+          </div>
+        </div>
+
+        <!-- Popover: Clean Illustrated Gesture Reference -->
+        <div id="popover-gestures" class="toolbar-popover popover-gestures is-hidden" role="dialog" aria-label="Gesture guide">
+          <div class="popover-head-row">
+            <span class="popover-title">Gesture Reference</span>
+            <button id="btn-open-tutorial-from-guide" class="text-link-btn" type="button">Interactive tutorial</button>
+          </div>
+          <ul id="gesture-guide-list" class="gesture-ref-grid">
+            <li class="gesture-ref-item" data-gesture="POINTING">
+              <span class="gesture-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M10.5 12V4.5a1.3 1.3 0 0 1 2.6 0V11M9.5 11.5h7a2 2 0 0 1 2 2v1.3a4.5 4.5 0 0 1-4.5 4.5h-2.2a4.3 4.3 0 0 1-4.3-4.3v-1.5a2 2 0 0 1 2-2z" />
+                </svg>
+              </span>
+              <div><strong>Index finger</strong><span>Move virtual cursor &amp; hover</span></div>
+            </li>
+            <li class="gesture-ref-item" data-gesture="PINCH">
+              <span class="gesture-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="8.5" cy="9.5" r="2.2" />
+                  <path d="M6.5 11.5L9.5 17a3.5 3.5 0 0 0 3 1.7h2.2a3.3 3.3 0 0 0 3.3-3.3V9.5a1 1 0 0 0-2 0V12M14 12V7.2a1 1 0 0 0-2 0V12M10.5 8.5L12 5.5" />
+                </svg>
+              </span>
+              <div><strong>Pinch</strong><span>Select anatomy &amp; click controls</span></div>
+            </li>
+            <li class="gesture-ref-item" data-gesture="CLOSED_FIST">
+              <span class="gesture-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="6" y="7" width="12" height="10" rx="4" />
+                  <path d="M9 7v4M12 7v4M15 7v4M6.5 12.5h5.5a1.5 1.5 0 0 1 0 3H8" />
+                </svg>
+              </span>
+              <div><strong>Closed fist</strong><span id="guide-fist-desc">Grab &amp; rotate 3D model</span></div>
+            </li>
+            <li class="gesture-ref-item" data-gesture="TWO_HAND_SPREAD">
+              <span class="gesture-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="6.5" cy="12" r="2.2" />
+                  <circle cx="17.5" cy="12" r="2.2" />
+                  <path d="M10.5 12h3M4 7l-2 5 2 5M20 7l2 5-2 5" />
+                </svg>
+              </span>
+              <div><strong>Two-hand spread</strong><span>Zoom in and out</span></div>
+            </li>
+            <li class="gesture-ref-item" data-gesture="OPEN_PALM">
+              <span class="gesture-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M6.5 13V8.5a1 1 0 0 1 2 0V11M8.5 11V5.5a1 1 0 0 1 2 0V11M10.5 11V4.5a1 1 0 0 1 2 0V11M12.5 11V6a1 1 0 0 1 2 0v5.5M14.5 11.5l1.6-1.9a1 1 0 0 1 1.6 1.2l-2.1 5.1A4.8 4.8 0 0 1 11.1 19H9.8a4.3 4.3 0 0 1-3.3-4.2V13z" />
+                </svg>
+              </span>
+              <div><strong>Open palm (0.5s)</strong><span>Pause / resume control</span></div>
+            </li>
+            <li class="gesture-ref-item" data-gesture="THUMBS_UP">
+              <span class="gesture-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M7 11v8H4.5A1.5 1.5 0 0 1 3 17.5v-5A1.5 1.5 0 0 1 4.5 11H7zM7 11l3.2-6.2a1.6 1.6 0 0 1 2.9 1l-.6 3.7h5.1a2 2 0 0 1 1.9 2.5l-1.2 5.2A2.2 2.2 0 0 1 16.2 19H7" />
+                </svg>
+              </span>
+              <div><strong>Thumbs up (0.4s)</strong><span>Confirm selection / quiz</span></div>
+            </li>
+            <li class="gesture-ref-item" data-gesture="TWO_FINGER_DRAG">
+              <span class="gesture-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9.5 12V5a1.2 1.2 0 0 1 2.4 0v6.5M12.2 11.5V5.2a1.2 1.2 0 0 1 2.4 0V12M8.5 12h7.5a2 2 0 0 1 2 2v1.2a4.3 4.3 0 0 1-4.3 4.3H11a4 4 0 0 1-4-4v-2a1.5 1.5 0 0 1 1.5-1.5z" />
+                </svg>
+              </span>
+              <div><strong>Two-finger drag</strong><span>Pan viewport</span></div>
+            </li>
+            <li class="gesture-ref-item" data-gesture="SWIPE">
+              <span class="gesture-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4" />
+                </svg>
+              </span>
+              <div><strong>Fast horizontal swipe</strong><span>Switch specimen</span></div>
+            </li>
+          </ul>
+        </div>
+
+        <!-- Primary Floating Viewport Toolbar -->
+        <nav class="studio-toolbar surface-pill" aria-label="Viewport tools">
+          <button id="btn-prev-item" class="tool-btn" type="button" title="Previous specimen ([ or Left Arrow)" aria-label="Previous specimen">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+          </button>
+          <button id="btn-next-item" class="tool-btn" type="button" title="Next specimen (] or Right Arrow)" aria-label="Next specimen">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+          </button>
+
+          <span class="toolbar-sep" aria-hidden="true"></span>
+
+          <button id="btn-views-popover" class="tool-btn tool-btn-label" type="button" title="Anatomical view presets (1-6)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2L3 7v10l9 5 9-5V7l-9-5zM12 22V12M21 7l-9 5-9-5" />
+            </svg>
+            <span>Views</span>
+          </button>
+
+          <button id="btn-dissect-popover" class="tool-btn tool-btn-label" type="button" title="Exploded view, cross-section, and layers (X)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="12 2 2 7 12 12 22 7 12 2" />
+              <polyline points="2 12 12 17 22 12" />
+              <polyline points="2 17 12 22 22 17" />
+            </svg>
+            <span>Dissect</span>
+          </button>
+
+          <button id="btn-quiz-toggle" class="tool-btn tool-btn-label" type="button" title="Start Anatomy Identification Quiz (Q)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 10L12 5 2 10l10 5 10-5z" />
+              <path d="M6 12v5c0 1.6 2.7 3 6 3s6-1.4 6-3v-5" />
+            </svg>
+            <span>Quiz</span>
+          </button>
+
+          <button id="btn-2d-popover" class="tool-btn tool-btn-label is-hidden" type="button" title="Brightness, contrast, and zoom">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 3v18" />
+              <path d="M12 7a5 5 0 0 1 0 10" fill="currentColor" opacity="0.25" />
+            </svg>
+            <span>Adjust</span>
+          </button>
+
+          <button id="btn-zoom-out" class="tool-btn" type="button" title="Zoom out (-)" aria-label="Zoom out">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+          </button>
+          <button id="btn-zoom-in" class="tool-btn" type="button" title="Zoom in (+)" aria-label="Zoom in">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+          </button>
+          <button id="btn-reset-view" class="tool-btn" type="button" title="Reset view &amp; dissection (R)" aria-label="Reset view">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+              <polyline points="3 3 3 8 8 8" />
+            </svg>
+          </button>
+
+          <span class="toolbar-sep" aria-hidden="true"></span>
+
+          <button id="btn-gestures-popover" class="tool-btn tool-btn-label" type="button" title="Gesture reference guide">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 11V6a2 2 0 0 0-4 0v4M14 10V4a2 2 0 0 0-4 0v6M10 10V5a2 2 0 0 0-4 0v9a6 6 0 0 0 12 0v-3z" />
+            </svg>
+            <span>Gestures</span>
+          </button>
+
+          <div class="input-mode-group" role="group" aria-label="Input mode">
+            <button id="btn-input-hybrid" class="mode-mini is-active" data-input="hybrid" type="button" title="Gestures and mouse both active">Hybrid</button>
+            <button id="btn-input-gesture" class="mode-mini" data-input="gesture" type="button" title="Touchless gesture primary">Gesture</button>
+            <button id="btn-input-mouse" class="mode-mini" data-input="mouse" type="button" title="Mouse and keyboard only">Mouse</button>
+          </div>
+
+          <span class="toolbar-sep" aria-hidden="true"></span>
+
+          <button id="btn-fullscreen" class="tool-btn" type="button" title="Toggle fullscreen (F)" aria-label="Toggle fullscreen">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
+            </svg>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Collapsible & Draggable Camera Preview PiP -->
+      <div id="camera-pip" class="camera-pip is-collapsed" aria-label="Webcam hand tracking preview">
+        <div id="pip-drag-handle" class="pip-header" title="Drag to reposition camera preview">
+          <div class="pip-title-group">
+            <svg class="drag-grip" width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <circle cx="5" cy="4" r="1.3" /><circle cx="11" cy="4" r="1.3" />
+              <circle cx="5" cy="8" r="1.3" /><circle cx="11" cy="8" r="1.3" />
+              <circle cx="5" cy="12" r="1.3" /><circle cx="11" cy="12" r="1.3" />
+            </svg>
+            <span id="pip-status-dot" class="live-dot dot-idle" aria-hidden="true"></span>
+            <span id="pip-status-label" class="pip-label">Camera</span>
+            <span id="gesture-name" class="pip-gesture-chip">Standby</span>
+          </div>
+          <div class="pip-controls">
+            <button id="btn-pip-mirror" class="pip-mini-btn is-active" type="button" title="Mirror video">Mirror</button>
+            <button id="btn-pip-collapse" class="pip-mini-btn" type="button" title="Expand or collapse camera preview">Show</button>
+          </div>
+        </div>
+
+        <div class="pip-body" id="pip-canvas-wrap">
+          <video id="webcam-video" autoplay playsinline muted class="pip-video"></video>
+          <canvas id="landmark-canvas" class="pip-overlay"></canvas>
+
+          <div id="pip-placeholder" class="pip-placeholder">
+            <p id="pip-placeholder-text">Webcam is off</p>
+            <button id="btn-pip-enable" class="btn btn-primary btn-sm" type="button">Enable camera</button>
+          </div>
+
+          <div id="calibration-guide" class="calibration-guide is-hidden">
+            <div class="calibration-box"></div>
+            <div class="calibration-progress-wrap">
+              <span id="calibration-prompt">Hold open hand steady in frame</span>
+              <div class="cal-bar-track"><div id="cal-bar-fill" class="cal-bar-fill"></div></div>
+            </div>
+          </div>
+
+          <div class="pip-footer">
+            <button id="btn-gesture-pause" class="pip-foot-btn" type="button" disabled>Resume</button>
+            <button id="btn-pip-calibrate" class="pip-foot-btn" type="button">Calibrate</button>
+            <div class="pip-hold-track" aria-hidden="true"><div id="hold-bar-fill" class="pip-hold-fill"></div></div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Interactive Gesture Tutorial Modal -->
+  <div id="onboarding-modal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
+    <div class="modal-card tutorial-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="onboarding-title">Interactive Touchless Tutorial</h2>
+          <p class="modal-subtitle">Step <span id="onb-step-num">1</span> of 4 · Practice gestures live or skip straight to studio</p>
+        </div>
+        <button id="btn-onb-skip" class="text-link-btn" type="button">Skip to studio</button>
+      </div>
+
+      <div class="tutorial-steps-bar" aria-hidden="true">
+        <span class="step-pill is-active" data-dot="1"></span>
+        <span class="step-pill" data-dot="2"></span>
+        <span class="step-pill" data-dot="3"></span>
+        <span class="step-pill" data-dot="4"></span>
+      </div>
+
+      <div class="modal-body">
+        <!-- Step 1: Camera & Privacy -->
+        <div id="onb-step-1" class="onb-pane">
+          <h3>1. Enable local webcam tracking</h3>
+          <p>
+            MediaPipe tracks 21 hand landmarks locally in your browser via WebAssembly. No camera video leaves your device.
+            Mouse and keyboard controls always work with or without a webcam.
+          </p>
+          <div class="inline-callout" id="onb-cam-status">Camera is currently off.</div>
+          <div class="action-row">
+            <button id="btn-onb-enable-cam" class="btn btn-primary" type="button">Allow webcam access</button>
+            <button id="btn-onb-mouse-only" class="btn btn-secondary" type="button">Explore with mouse only</button>
+          </div>
+        </div>
+
+        <!-- Step 2: Hand Positioning & Quick Calibration -->
+        <div id="onb-step-2" class="onb-pane is-hidden">
+          <h3>2. Calibrate your neutral hand scale</h3>
+          <p>
+            Sit 40–70 cm from the webcam with even front lighting. Click calibrate and hold an open hand steady
+            for about one second so pinch thresholds and dead zones adapt to your hand size.
+          </p>
+          <div class="inline-callout" id="onb-hand-detect-status">Waiting for hand detection...</div>
+          <div class="cal-modal-bar"><div id="onb-cal-fill" class="cal-bar-fill"></div></div>
+          <div class="inline-callout subtle-callout" id="onb-cal-status">Ready to calibrate.</div>
+          <div class="action-row">
+            <button id="btn-onb-start-cal" class="btn btn-primary" type="button">Start 1-second calibration</button>
+          </div>
+        </div>
+
+        <!-- Step 3: Interactive Live Practice Lab -->
+        <div id="onb-step-3" class="onb-pane is-hidden">
+          <div class="practice-head">
+            <h3>3. Try the 6 core gestures live</h3>
+            <span id="tutorial-practice-count" class="practice-counter">0 / 6 verified</span>
+          </div>
+          <p>
+            Perform each gesture in front of your webcam—cards highlight green automatically once the recognizer confirms your pose.
+          </p>
+          <div class="practice-grid">
+            <div class="practice-card" data-practice="POINTING">
+              <div class="practice-top"><strong>Index finger</strong><span class="practice-badge">Try it</span></div>
+              <span>Move virtual cursor over anatomy &amp; UI controls</span>
+            </div>
+            <div class="practice-card" data-practice="PINCH">
+              <div class="practice-top"><strong>Pinch</strong><span class="practice-badge">Try it</span></div>
+              <span>Select anatomical structures &amp; click buttons</span>
+            </div>
+            <div class="practice-card" data-practice="CLOSED_FIST">
+              <div class="practice-top"><strong>Closed fist</strong><span class="practice-badge">Try it</span></div>
+              <span>Grab and rotate the 3D anatomical specimen</span>
+            </div>
+            <div class="practice-card" data-practice="TWO_HAND_SPREAD">
+              <div class="practice-top"><strong>Two-hand spread</strong><span class="practice-badge">Try it</span></div>
+              <span>Spread or bring hands together to zoom</span>
+            </div>
+            <div class="practice-card" data-practice="OPEN_PALM">
+              <div class="practice-top"><strong>Open palm</strong><span class="practice-badge">Try it</span></div>
+              <span>Hold steadily (~0.5s) to pause or resume</span>
+            </div>
+            <div class="practice-card" data-practice="THUMBS_UP">
+              <div class="practice-top"><strong>Thumbs up</strong><span class="practice-badge">Try it</span></div>
+              <span>Hold (~0.4s) to confirm selections &amp; quiz answers</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 4: Studio Ready -->
+        <div id="onb-step-4" class="onb-pane is-hidden">
+          <h3>4. Studio ready</h3>
+          <p>
+            Point and pinch any anatomical structure to read its clinical function, open <strong>Dissect (X)</strong> for exploded views,
+            cross-sectional slicing and layers, or launch <strong>Quiz (Q)</strong> to test structure identification touchlessly.
+          </p>
+          <div class="inline-callout is-ready" id="onb-ready-summary">Workspace ready for touchless or mouse exploration.</div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="btn-onb-back" class="btn btn-secondary" type="button" disabled>Back</button>
+        <button id="btn-onb-next" class="btn btn-primary" type="button">Next</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HCI Usability Evaluation Modal -->
+  <div id="eval-modal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="eval-title">
+    <div class="modal-card eval-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="eval-title">HCI Usability Evaluation</h2>
+          <p class="modal-subtitle">Record empirical Mouse vs. Gesture trials (ships empty — no fabricated data)</p>
+        </div>
+        <button id="btn-eval-close" class="text-link-btn" type="button">Close</button>
+      </div>
+
+      <div class="modal-body eval-body">
+        <div class="eval-runner">
+          <div class="eval-row">
+            <label for="eval-participant">Participant</label>
+            <input id="eval-participant" type="text" value="P01" maxlength="20" />
+            <label for="eval-modality">Modality</label>
+            <select id="eval-modality">
+              <option value="gesture">Gesture</option>
+              <option value="mouse">Mouse</option>
+            </select>
+          </div>
+
+          <div class="eval-row">
+            <label for="eval-task-select">Task</label>
+            <select id="eval-task-select">
+              <option value="T1">T1: Rotate Human Brain to Left Lateral view</option>
+              <option value="T2">T2: Select Cerebellum &amp; open clinical info card</option>
+              <option value="T3">T3: Explode &amp; cross-section Human Heart</option>
+              <option value="T4">T4: Complete 5-question Anatomy Quiz touchlessly</option>
+              <option value="T5">T5: Adjust Brain MRI brightness &amp; contrast</option>
+            </select>
+          </div>
+
+          <div class="eval-timer-bar">
+            <div class="eval-clock" id="eval-timer-display">00.0 s</div>
+            <div class="eval-timer-btns">
+              <button id="btn-eval-start" class="btn btn-primary" type="button">Start task</button>
+              <button id="btn-eval-success" class="btn btn-secondary" type="button" disabled>Mark pass</button>
+              <button id="btn-eval-fail" class="btn btn-secondary" type="button" disabled>Mark fail</button>
+            </div>
+          </div>
+
+          <div class="eval-metrics-inputs">
+            <label><span>Errors</span><input id="eval-errors" type="number" min="0" value="0" /></label>
+            <label><span>Accidental</span><input id="eval-accidental" type="number" min="0" value="0" /></label>
+            <label><span>Attempts</span><input id="eval-attempts" type="number" min="1" value="1" /></label>
+            <label><span>Satisfaction (1–5)</span><input id="eval-satisfaction" type="number" min="1" max="5" value="4" /></label>
+          </div>
+        </div>
+
+        <div class="eval-results">
+          <div class="eval-results-head">
+            <h3>Recorded Trials</h3>
+            <span id="eval-summary-text">0 trials recorded</span>
+          </div>
+          <div class="eval-table-wrap">
+            <table class="eval-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Task</th>
+                  <th>Mode</th>
+                  <th>Time (s)</th>
+                  <th>Result</th>
+                  <th>Errors</th>
+                  <th>Accid.</th>
+                  <th>Tries</th>
+                  <th>Sat.</th>
+                </tr>
+              </thead>
+              <tbody id="eval-tbody">
+                <tr class="eval-empty-row">
+                  <td colspan="9">No trials recorded yet. Start a task above to measure real performance.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer eval-footer">
+        <button id="btn-eval-clear" class="btn btn-secondary" type="button">Clear trials</button>
+        <div class="eval-export-group">
+          <button id="btn-eval-export-csv" class="btn btn-secondary" type="button">Export CSV</button>
+          <button id="btn-eval-export-json" class="btn btn-primary" type="button">Export JSON</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
